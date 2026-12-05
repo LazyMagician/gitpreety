@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BLOCKS, DEFAULT_OPTIONS, ROWS, widthPercent, type BlockId } from "@/lib/layout";
+import { widthPercent, type Layout, type Mode, type Options } from "@/lib/layout";
+
+// Knows nothing about any particular theme: the slug's layout (blocks, rows, text options)
+// comes from /SLUG/layout.json, and everything on this page is built from it.
 
 type Variant = "auto" | "dark" | "light";
-type Mode = "dark" | "light";
 
 const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 const SLUG = /^[A-Za-z0-9_-]{1,64}$/;
-const ALL = Object.keys(BLOCKS) as BlockId[];
 
-// Wait until typing pauses before the previews ask the server for new images.
+// Wait until typing pauses before asking the server for anything.
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
   useEffect(() => {
@@ -20,21 +21,24 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-type Spec = { base: string; status: string; tagline: string };
+type Spec = { base: string; layout: Layout; opts: Options; selected: string[]; user: string };
 
-// The image URL for one block. Only the blocks that show the custom text carry it.
-function blockUrl(spec: Spec, id: BlockId, mode: Mode): string {
+// The image URL for one block. A text option only rides along on the blocks that show it,
+// and only when it differs from the theme's default.
+function blockUrl(spec: Spec, id: string, mode: Mode): string {
   const q = new URLSearchParams({ mode });
-  if (id === "status" && spec.status && spec.status !== DEFAULT_OPTIONS.status) q.set("status", spec.status);
-  if (id === "footer" && spec.tagline && spec.tagline !== DEFAULT_OPTIONS.tagline) q.set("tagline", spec.tagline);
+  for (const o of spec.layout.options) {
+    const v = (spec.opts[o.id] ?? "").trim();
+    if (o.blocks.includes(id) && v && v !== o.default) q.set(o.id, v);
+  }
   return `${spec.base}/${id}?${q}`;
 }
 
-const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-function pictureHtml(spec: Spec, id: BlockId, variant: Variant, user: string): string {
+function pictureHtml(spec: Spec, id: string, variant: Variant): string {
   const img = (mode: Mode) =>
-    `<img alt="${attr(`${BLOCKS[id].label} · ${user}`)}" src="${attr(blockUrl(spec, id, mode))}" width="${widthPercent(id)}">`;
+    `<img alt="${attr(`${spec.layout.blocks[id].label} · ${spec.user}`)}" src="${attr(blockUrl(spec, id, mode))}" width="${widthPercent(spec.layout, id)}">`;
   if (variant !== "auto") return img(variant);
   // No whitespace anywhere inside <picture>: it is an inline element, so a line break or an
   // indent in it renders as a space, and those spaces push a full row past 100% so it wraps.
@@ -47,12 +51,13 @@ function pictureHtml(spec: Spec, id: BlockId, variant: Variant, user: string): s
   );
 }
 
-const rowsFor = (selected: Set<BlockId>) => ROWS.map((r) => r.filter((id) => selected.has(id))).filter((r) => r.length);
+const rowsFor = (spec: Spec) =>
+  spec.layout.rows.map((r) => r.filter((id) => spec.selected.includes(id))).filter((r) => r.length);
 
 // Blocks in a row are joined with no whitespace at all: a space between images would
 // push the row past 100% and make it wrap. Each block carries its own margin instead.
-function buildSnippet(spec: Spec, selected: Set<BlockId>, variant: Variant, user: string): string {
-  const rows = rowsFor(selected).map((row) => row.map((id) => pictureHtml(spec, id, variant, user)).join(""));
+function buildSnippet(spec: Spec, variant: Variant): string {
+  const rows = rowsFor(spec).map((row) => row.map((id) => pictureHtml(spec, id, variant)).join(""));
   return ['<div align="center">', rows.join("\n<br>\n"), "</div>"].join("\n");
 }
 
@@ -61,45 +66,69 @@ export default function Builder() {
   const [user, setUser] = useState("");
   const [slug, setSlug] = useState("");
   const [variant, setVariant] = useState<Variant>("auto");
-  const [selected, setSelected] = useState<Set<BlockId>>(new Set(ALL));
-  const [status, setStatus] = useState(DEFAULT_OPTIONS.status);
-  const [tagline, setTagline] = useState(DEFAULT_OPTIONS.tagline);
   const [copied, setCopied] = useState(false);
+
+  // The slug's theme layout, and the choices made against it.
+  const [layout, setLayout] = useState<Layout | null>(null);
+  const [layoutError, setLayoutError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [opts, setOpts] = useState<Options>({});
 
   useEffect(() => setOrigin(window.location.origin), []);
 
   const userOk = LOGIN.test(user);
   const slugOk = SLUG.test(slug);
-  const ready = userOk && slugOk && selected.size > 0;
-  const shownUser = userOk ? user : "GITHUB-USERNAME";
-  const spec: Spec = {
-    base: `${origin}/${slugOk ? slug : "SKIN-SLUG"}/${shownUser}`,
-    status: status.trim(),
-    tagline: tagline.trim(),
-  };
 
-  const snippet = buildSnippet(spec, selected, variant, shownUser);
+  // Load the theme behind the slug. A new theme starts with all its blocks and default texts.
+  const debouncedSlug = useDebounced(slugOk ? slug : "", 500);
+  useEffect(() => {
+    setLayout(null);
+    setLayoutError(null);
+    if (!debouncedSlug) return;
+    let cancelled = false;
+    fetch(`/${debouncedSlug}/layout.json`)
+      .then(async (res) => {
+        if (cancelled) return;
+        if (!res.ok) return setLayoutError(res.status === 404 ? "Unknown skin slug." : `Server returned ${res.status}.`);
+        const l = (await res.json()) as Layout;
+        if (cancelled) return;
+        setLayout(l);
+        setSelected(l.rows.flat());
+        setOpts(Object.fromEntries(l.options.map((o) => [o.id, o.default])));
+      })
+      .catch(() => !cancelled && setLayoutError("Could not reach the server."));
+    return () => {
+      cancelled = true;
+    };
+  }, [debouncedSlug]);
+
+  const ready = userOk && !!layout && selected.length > 0;
+  const spec: Spec | null = layout
+    ? { base: `${origin}/${slug}/${userOk ? user : "GITHUB-USERNAME"}`, layout, opts, selected, user: userOk ? user : "GITHUB-USERNAME" }
+    : null;
+  const snippet = spec ? buildSnippet(spec, variant) : "";
 
   // Debounce a string, not the object: a new object every render would restart the timer forever.
-  const previewKey = useDebounced(ready ? JSON.stringify(spec) : "", 700);
+  const previewKey = useDebounced(ready && spec ? JSON.stringify(spec) : "", 700);
   const preview: Spec | null = previewKey ? JSON.parse(previewKey) : null;
   const modes: Mode[] = variant === "auto" ? ["dark", "light"] : [variant];
 
-  // Ask the server once per preview, so a typo shows its reason ("GitHub user not found",
-  // "Not found" for a wrong slug) instead of a row of broken images.
+  // Ask the server once per preview, so a typo shows its reason ("GitHub user not found")
+  // instead of a row of broken images.
   const [problem, setProblem] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   useEffect(() => {
     setProblem(null);
     if (!previewKey) return;
-    const { base } = JSON.parse(previewKey) as Spec;
+    const p = JSON.parse(previewKey) as Spec;
+    const first = rowsFor(p)[0]?.[0];
+    if (!first) return;
     let cancelled = false;
     setChecking(true);
-    fetch(`${base}/footer?mode=dark`)
+    fetch(`${p.base}/${first}?mode=dark`)
       .then(async (res) => {
         if (cancelled || res.ok) return;
-        const text = (await res.text()).trim();
-        setProblem(text === "Not found" ? "Unknown skin slug." : text || `Server returned ${res.status}.`);
+        setProblem((await res.text()).trim() || `Server returned ${res.status}.`);
       })
       .catch(() => !cancelled && setProblem("Could not reach the server."))
       .finally(() => !cancelled && setChecking(false));
@@ -108,13 +137,8 @@ export default function Builder() {
     };
   }, [previewKey]);
 
-  function toggle(id: BlockId) {
-    setSelected((cur) => {
-      const next = new Set(cur);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  function toggle(id: string) {
+    setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   }
 
   async function copy() {
@@ -141,6 +165,7 @@ export default function Builder() {
           Skin slug
           <input style={s.input} value={slug} onChange={(e) => setSlug(e.target.value.trim())} placeholder="secret slug" />
           {slug && !slugOk && <span style={s.err}>Letters, numbers, dashes and underscores only.</span>}
+          {slugOk && layoutError && <span style={s.err}>{layoutError}</span>}
         </label>
         <label style={s.label}>
           Colour scheme
@@ -150,24 +175,29 @@ export default function Builder() {
             <option value="light">Always light</option>
           </select>
         </label>
-        <label style={s.label}>
-          On-call status
-          <input style={s.input} value={status} maxLength={40} onChange={(e) => setStatus(e.target.value)} />
-        </label>
-        <label style={s.label}>
-          Footer tagline
-          <input style={s.input} value={tagline} maxLength={40} onChange={(e) => setTagline(e.target.value)} />
-        </label>
-      </div>
-
-      <fieldset style={s.fieldset}>
-        <legend>Blocks</legend>
-        {ALL.map((id) => (
-          <label key={id} style={s.check}>
-            <input type="checkbox" checked={selected.has(id)} onChange={() => toggle(id)} /> {BLOCKS[id].label}
+        {layout?.options.map((o) => (
+          <label key={o.id} style={s.label}>
+            {o.label}
+            <input
+              style={s.input}
+              value={opts[o.id] ?? ""}
+              maxLength={40}
+              onChange={(e) => setOpts((cur) => ({ ...cur, [o.id]: e.target.value }))}
+            />
           </label>
         ))}
-      </fieldset>
+      </div>
+
+      {layout && (
+        <fieldset style={s.fieldset}>
+          <legend>Blocks</legend>
+          {layout.rows.flat().map((id) => (
+            <label key={id} style={s.check}>
+              <input type="checkbox" checked={selected.includes(id)} onChange={() => toggle(id)} /> {layout.blocks[id].label}
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       <div style={s.codeHead}>
         <strong>README code</strong>
@@ -175,7 +205,7 @@ export default function Builder() {
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre style={s.pre}>{snippet}</pre>
+      {spec ? <pre style={s.pre}>{snippet}</pre> : <p style={s.muted}>Enter your skin slug to load its blocks.</p>}
 
       <strong>Preview</strong>
       {!preview && <p style={s.muted}>Fill in the username and slug, and pick at least one block.</p>}
@@ -189,10 +219,7 @@ export default function Builder() {
             <span style={{ ...s.muted, color: mode === "dark" ? "#8b949e" : "#57606a" }}>GitHub {mode} theme</span>
             {/* The exact README code, forced to this colour scheme, so the preview wraps
                 exactly where GitHub would. Every value in it is escaped by buildSnippet. */}
-            <div
-              style={{ width: "100%", maxWidth: 830 }}
-              dangerouslySetInnerHTML={{ __html: buildSnippet(preview, selected, mode, shownUser) }}
-            />
+            <div style={{ width: "100%", maxWidth: 830 }} dangerouslySetInnerHTML={{ __html: buildSnippet(preview, mode) }} />
           </div>
         ))}
     </main>

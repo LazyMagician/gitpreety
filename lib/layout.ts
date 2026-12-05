@@ -1,36 +1,31 @@
-// Shared by the server (to draw blocks) and the builder page (to lay them out).
-// Every block is drawn on an 820-wide grid and carries its own transparent margin,
-// so blocks placed side by side with no whitespace line up as one dashboard.
+// How a theme describes itself. Shared by the server and the builder page (no server-only imports here).
+//
+// Each block is drawn on the theme's grid (`width` wide) and should carry its own transparent margin,
+// so blocks placed side by side with no whitespace line up as one dashboard. A row's block widths
+// should add up to `width`.
 
-export const FULL = 820;
-export const MARGIN = 7;
+export type Mode = "dark" | "light";
 
-export const BLOCKS = {
-  header: { w: FULL, h: 110, label: "Header" },
-  radar: { w: FULL / 3, h: 310, label: "Activity radar" },
-  languages: { w: FULL / 3, h: 310, label: "Language telemetry" },
-  crew: { w: FULL / 3, h: 310, label: "Crew manifest" },
-  log: { w: FULL / 2, h: 190, label: "Mission log" },
-  status: { w: FULL / 2, h: 190, label: "Launch status" },
-  footer: { w: FULL, h: 40, label: "Footer" },
-} as const;
+export type BlockDef = { w: number; h: number; label: string };
 
-export type BlockId = keyof typeof BLOCKS;
+// A free-text field the theme shows somewhere, e.g. a status line. Its value travels in the image
+// URL's query string as ?<id>=…, and only on the blocks listed in `blocks`.
+export type OptionDef = { id: string; label: string; default: string; blocks: string[] };
 
-export const ROWS: BlockId[][] = [["header"], ["radar", "languages", "crew"], ["log", "status"], ["footer"]];
+export type Layout = {
+  width: number;
+  blocks: Record<string, BlockDef>;
+  rows: string[][];
+  options: OptionDef[];
+};
 
-export const isBlock = (s: string): s is BlockId => Object.prototype.hasOwnProperty.call(BLOCKS, s);
+export type Options = Record<string, string>;
 
 // Share of the README width, rounded down so a full row never adds up past 100% and wraps.
-export const widthPercent = (id: BlockId) => `${Math.floor((BLOCKS[id].w / FULL) * 10000) / 100}%`;
+export const widthPercent = (layout: Layout, id: string) =>
+  `${Math.floor((layout.blocks[id].w / layout.width) * 10000) / 100}%`;
 
-// Free-text options shown on the dashboard, read from the image URL's query string.
-export type Options = { status: string; tagline: string };
-
-export const DEFAULT_OPTIONS: Options = {
-  status: "BUILDING IN PUBLIC",
-  tagline: "EXPLORING · BUILDING · LEARNING",
-};
+export const hasBlock = (layout: Layout, id: string) => Object.prototype.hasOwnProperty.call(layout.blocks, id);
 
 export function cleanText(value: string | null, fallback: string): string {
   if (!value) return fallback;

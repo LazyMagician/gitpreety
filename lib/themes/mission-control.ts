@@ -1,7 +1,21 @@
 import type { Profile } from "../github";
-import { BLOCKS, MARGIN, ROWS, type BlockId, type Options } from "../layout";
+import type { Mode, Options } from "../layout";
+import type { Theme } from "./types";
 
-export type Mode = "dark" | "light";
+const FULL = 820;
+const MARGIN = 7;
+
+const BLOCKS = {
+  header: { w: FULL, h: 110, label: "Header" },
+  radar: { w: FULL / 3, h: 310, label: "Activity radar" },
+  languages: { w: FULL / 3, h: 310, label: "Language telemetry" },
+  crew: { w: FULL / 3, h: 310, label: "Crew manifest" },
+  log: { w: FULL / 2, h: 190, label: "Mission log" },
+  status: { w: FULL / 2, h: 190, label: "Launch status" },
+  footer: { w: FULL, h: 40, label: "Footer" },
+};
+
+type BlockId = keyof typeof BLOCKS;
 
 type Palette = {
   card: string; inset: string; grid: string; sweep: string; area: string;
@@ -212,25 +226,17 @@ function card(id: BlockId, d: Profile, p: Palette, o: Options): string {
   );
 }
 
-export function renderBlock(id: BlockId, d: Profile, mode: Mode, o: Options): string {
-  const p = PALETTES[mode];
-  const { w, h } = BLOCKS[id];
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(w)}" height="${h}" viewBox="0 0 ${n(w)} ${h}">${css(p)}${card(id, d, p, o)}</svg>`;
-}
-
-// Every block in one image, laid out the same way the README snippet arranges them.
-export function renderAll(d: Profile, mode: Mode, o: Options): string {
-  const p = PALETTES[mode];
-  const parts: string[] = [];
-  let y = 0;
-  for (const row of ROWS) {
-    let x = 0;
-    for (const id of row) {
-      const { w, h } = BLOCKS[id];
-      parts.push(`<svg x="${n(x)}" y="${y}" width="${n(w)}" height="${h}">${card(id, d, p, o)}</svg>`);
-      x += w;
-    }
-    y += BLOCKS[row[0]].h;
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="820" height="${y}" viewBox="0 0 820 ${y}">${css(p)}${parts.join("")}</svg>`;
-}
+export const missionControl: Theme = {
+  width: FULL,
+  blocks: BLOCKS,
+  rows: [["header"], ["radar", "languages", "crew"], ["log", "status"], ["footer"]],
+  options: [
+    { id: "status", label: "On-call status", default: "BUILDING IN PUBLIC", blocks: ["status"] },
+    { id: "tagline", label: "Footer tagline", default: "EXPLORING · BUILDING · LEARNING", blocks: ["footer"] },
+  ],
+  renderBlock(id, d, mode, o) {
+    const p = PALETTES[mode];
+    const { w, h } = BLOCKS[id as BlockId];
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(w)}" height="${h}" viewBox="0 0 ${n(w)} ${h}">${css(p)}${card(id as BlockId, d, p, o)}</svg>`;
+  },
+};
