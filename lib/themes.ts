@@ -14,6 +14,8 @@ const THEMES: Record<string, Theme> = {
 
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 
+export const isThemeId = (slug: string) => own(THEMES, slug);
+
 // THEME_ALIASES (JSON in the environment, e.g. {"AzO7eIjqtxNs":"mission-control"}) keeps older
 // README links that used a private slug working.
 export function resolveTheme(slug: string): Theme | undefined {

@@ -11,6 +11,7 @@ type Variant = "auto" | "dark" | "light";
 
 const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
 const SAMPLE = "_sample"; // made-up profile the server renders without calling GitHub
+const KEY_STORE = "gp-access-key";
 
 // Wait until typing pauses before asking the server for anything.
 function useDebounced<T>(value: T, ms: number): T {
@@ -71,6 +72,8 @@ export default function Builder({ themes }: { themes: ThemeInfo[] }) {
   const [variant, setVariant] = useState<Variant>("auto");
   const [previewMode, setPreviewMode] = useState<Mode>("dark");
   const [copied, setCopied] = useState(false);
+  // Permanent README links need the owner's access key; it's remembered in this browser only.
+  const [accessKey, setAccessKey] = useState("");
 
   // The chosen theme, and the choices made against it. Picking a theme resets them.
   const [themeId, setThemeId] = useState(themes[0].id);
@@ -78,7 +81,10 @@ export default function Builder({ themes }: { themes: ThemeInfo[] }) {
   const [selected, setSelected] = useState<string[]>(theme.rows.flat());
   const [opts, setOpts] = useState<Options>(defaultsOf(theme));
 
-  useEffect(() => setOrigin(window.location.origin), []);
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    setAccessKey(localStorage.getItem(KEY_STORE) ?? "");
+  }, []);
 
   // A fixed colour scheme leaves only one thing to preview.
   useEffect(() => {
@@ -96,12 +102,45 @@ export default function Builder({ themes }: { themes: ThemeInfo[] }) {
   const userOk = LOGIN.test(user);
   const shownUser = userOk ? user : "GITHUB-USERNAME";
   const allBlocks = theme.rows.flat();
-  const spec: Spec = { base: `${origin}/${theme.id}/${shownUser}`, theme, opts, selected, user: shownUser };
-  const ready = userOk && selected.length > 0;
+
+  // A signed link for this theme and user, from the server. Without the access key it expires in
+  // 30 minutes and only drives the preview; with it, it's permanent and goes in the README code.
+  const linkAsk = useDebounced(userOk ? JSON.stringify({ theme: theme.id, user, key: accessKey.trim() }) : "", 500);
+  const [link, setLink] = useState<{ ask: string; token: string; permanent: boolean } | null>(null);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  useEffect(() => {
+    setKeyError(null);
+    if (!linkAsk) return;
+    let cancelled = false;
+    fetch("/api/link", { method: "POST", headers: { "Content-Type": "application/json" }, body: linkAsk })
+      .then(async (res) => {
+        const body = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (res.ok) setLink({ ask: linkAsk, token: body.token, permanent: body.permanent });
+        else setKeyError(body.error || `Server returned ${res.status}.`);
+      })
+      .catch(() => !cancelled && setKeyError("Could not reach the server."));
+    return () => {
+      cancelled = true;
+    };
+  }, [linkAsk]);
+  const current = link && link.ask === linkAsk ? link : null;
+
+  function saveKey(k: string) {
+    setAccessKey(k);
+    if (k.trim()) localStorage.setItem(KEY_STORE, k.trim());
+    else localStorage.removeItem(KEY_STORE);
+  }
+
+  const permanent = current?.permanent ? current.token : null;
+  const spec: Spec = { base: `${origin}/k/${permanent ?? "YOUR-ACCESS-LINK"}`, theme, opts, selected, user: shownUser };
+  const ready = userOk && selected.length > 0 && !!permanent;
   const snippet = buildSnippet(spec, variant);
 
-  // The preview always shows something: your data once the username is valid, sample data before.
-  const previewSpec: Spec = { ...spec, base: `${origin}/${theme.id}/${userOk ? user : SAMPLE}` };
+  // The preview always shows something: your data once the username is valid and a link is in,
+  // sample data before.
+  const previewBase = userOk && current ? `${origin}/k/${current.token}` : `${origin}/${theme.id}/${SAMPLE}`;
+  const previewSpec: Spec = { ...spec, base: previewBase };
   // Debounce a string, not the object: a new object every render would restart the timer forever.
   const previewKey = useDebounced(selected.length ? JSON.stringify(previewSpec) : "", 600);
   const preview: Spec | null = previewKey ? JSON.parse(previewKey) : null;
@@ -206,6 +245,26 @@ export default function Builder({ themes }: { themes: ThemeInfo[] }) {
               </option>
             ))}
           </select>
+        </label>
+
+        <label className="field setup-key">
+          <span className="field-label">Access key</span>
+          <input
+            className="input"
+            type="password"
+            value={accessKey}
+            onChange={(e) => saveKey(e.target.value)}
+            placeholder="Needed to copy the code"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {keyError ? (
+            <span className="field-error">{keyError}</span>
+          ) : (
+            <span className="field-note">
+              {permanent ? "✓ Key accepted." : "Ask the owner for a key. Preview works without one."}
+            </span>
+          )}
         </label>
 
         <div className="field setup-scheme">
@@ -416,7 +475,11 @@ export default function Builder({ themes }: { themes: ThemeInfo[] }) {
             </div>
             {!ready && (
               <p className="panel-hint">
-                {userOk ? "Pick at least one block to get the code." : "Enter your GitHub username to get code you can copy."}
+                {!userOk
+                  ? "Enter your GitHub username to get code you can copy."
+                  : selected.length === 0
+                    ? "Pick at least one block to get the code."
+                    : "Enter an access key to get code you can copy. Each link works only for this username and theme."}
               </p>
             )}
             <pre className="code">{snippet}</pre>

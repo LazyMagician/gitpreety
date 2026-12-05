@@ -196,7 +196,7 @@ select {
 
 .setupbar-inner {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
   gap: 20px;
   align-items: start;
   padding: 18px 20px;

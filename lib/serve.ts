@@ -1,7 +1,8 @@
 import { loadProfile, type Profile } from "./github";
+import { readGrant } from "./grant";
 import { hasBlock, readOption, type Mode, type Options } from "./layout";
 import { SAMPLE_LOGIN, SAMPLE_PROFILE } from "./sample";
-import { resolveTheme, type Theme } from "./themes";
+import { isThemeId, resolveTheme, type Theme } from "./themes";
 
 const LOGIN_PATTERN = /^[A-Za-z0-9-]{1,39}$/;
 
@@ -40,8 +41,26 @@ function renderAll(theme: Theme, data: Profile, mode: Mode, opts: Options): stri
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${y}" viewBox="0 0 ${w} ${y}">${parts.join("")}</svg>`;
 }
 
-// Serves one block (block given) or the whole dashboard as a single SVG (block omitted).
+const NO_STORE = { "Cache-Control": "no-store" };
+const forbidden = () =>
+  new Response("This link isn't valid. Get your link from the Git Preety Skins builder.", { status: 403, headers: NO_STORE });
+
+// /<theme>/<user>: open only for the sample profile (the builder's gallery and preview), and for
+// older private slugs from THEME_ALIASES. A real user needs a signed link, served by serveGrant.
 export async function serveSkin(request: Request, slug: string, user: string, block?: string): Promise<Response> {
+  if (user !== SAMPLE_LOGIN && isThemeId(slug)) return forbidden();
+  return render(request, slug, user, block);
+}
+
+// /k/<token>: the theme and user come from the signed token, so neither can be changed.
+export async function serveGrant(request: Request, token: string, block?: string): Promise<Response> {
+  const grant = readGrant(token);
+  if (!grant || !isThemeId(grant.t)) return forbidden();
+  return render(request, grant.t, grant.u, block);
+}
+
+// Serves one block (block given) or the whole dashboard as a single SVG (block omitted).
+async function render(request: Request, slug: string, user: string, block?: string): Promise<Response> {
   const theme = resolveTheme(slug);
   if (!theme) return new Response("Not found", { status: 404 });
   if (block !== undefined && !hasBlock(theme, block)) return new Response("Unknown block", { status: 404 });
