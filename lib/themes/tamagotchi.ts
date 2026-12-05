@@ -72,41 +72,116 @@ function box(x: number, y: number, w: number, h: number, r: number | [number, nu
 const disc = (cx: number, cy: number, r: number, fill: string, sw: number) =>
   `<circle cx="${cx}" cy="${cy}" r="${r - sw / 2}" fill="${fill}" stroke="${INK}" stroke-width="${sw}"/>`;
 
+// An outlined path, in the same ink as the boxes.
+const shape = (d: string, fill: string, sw: number) =>
+  `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+// A tube with rounded ends (a cactus arm, a leg): an ink stroke under a narrower coloured one.
+const tube = (d: string, fill: string, w: number, sw: number) =>
+  `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w + 2 * sw}" stroke-linecap="round" stroke-linejoin="round"/>` +
+  `<path d="${d}" fill="none" stroke="${fill}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const cheeks = (y: number, x1: number, x2: number) =>
+  `<ellipse cx="${x1}" cy="${y}" rx="11" ry="6" fill="#ff8fab" opacity=".7"/><ellipse cx="${x2}" cy="${y}" rx="11" ry="6" fill="#ff8fab" opacity=".7"/>`;
+
+const DINO_G = "#8fd16a";
+const DINO_SPIKE = "#ffb347";
+
 // Shapes in a 200×200 box, from the mockup.
 const PET_SHAPES: Record<string, string> = {
   BLOB: box(0, 10, 200, 170, [100, 100, 80, 80], "#ffb3d9", 6),
-  CHICK: disc(100, 100, 90, "#ffe066", 6) + box(86, 104, 28, 16, [0, 0, 16, 16], "#ff8a00", 4),
+  CHICK:
+    // Feet, comb and tail feathers sit behind the body.
+    tube("M78,178 V196 M68,198 H88 M122,178 V196 M112,198 H132", "#ff9f1c", 4, 2) +
+    disc(80, 26, 18, "#e63946", 5) +
+    disc(102, 16, 20, "#e63946", 5) +
+    disc(124, 26, 18, "#e63946", 5) +
+    box(10, 26, 180, 160, [90, 90, 70, 70], "#fffaf0", 6) +
+    // Wings.
+    shape("M12,104 Q-6,132 18,158 Q34,140 30,108 Z", "#f1e6d2", 5) +
+    shape("M188,104 Q206,132 182,158 Q166,140 170,108 Z", "#f1e6d2", 5) +
+    cheeks(104, 58, 142) +
+    // Beak and wattle.
+    shape("M84,98 L116,98 L100,120 Z", "#ff9f1c", 4) +
+    shape("M100,118 Q92,134 98,142 Q108,138 104,120 Z", "#e63946", 4),
   GHOST: box(10, 10, 180, 170, [90, 90, 20, 20], "#b8f2ea", 6),
   CACTUS:
-    box(40, 0, 120, 190, [60, 60, 16, 16], "#7bd389", 6) +
-    box(18, 80, 40, 22, 12, "#7bd389", 5) +
-    box(142, 60, 40, 22, 12, "#7bd389", 5),
+    // Arms first, so the trunk hides where they join.
+    tube("M70,104 H36 Q28,104 28,96 V60", "#5cb85c", 26, 6) +
+    tube("M130,84 H164 Q172,84 172,76 V44", "#5cb85c", 26, 6) +
+    box(54, 14, 92, 150, [46, 46, 6, 6], "#5cb85c", 6) +
+    // Ribs and spines.
+    `<path d="M78,40 V150 M122,40 V150" stroke="#3f9a45" stroke-width="3" stroke-linecap="round"/>` +
+    `<path d="M48,42 l-8,-4 M48,70 l-8,-4 M18,70 l-8,-4 M152,52 l8,-4 M182,56 l8,-4 M152,124 l8,-4 M48,138 l-8,-4" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>` +
+    // A flower on top.
+    disc(86, 12, 12, "#ff6fae", 4) +
+    disc(114, 12, 12, "#ff6fae", 4) +
+    disc(100, 2, 12, "#ff6fae", 4) +
+    disc(100, 14, 9, "#ffd23f", 3) +
+    // The pot.
+    box(48, 168, 104, 32, [0, 0, 18, 18], "#d9704a", 6) +
+    box(38, 154, 124, 22, 8, "#ee8a5c", 6),
   DINO:
-    box(40, 12, 24, 34, [12, 12, 0, 0], "#9be564", 5) +
-    box(88, 4, 24, 40, [12, 12, 0, 0], "#9be564", 5) +
-    box(136, 14, 24, 34, [12, 12, 0, 0], "#9be564", 5) +
-    box(14, 40, 172, 156, [70, 70, 30, 30], "#9be564", 6),
+    // Tail, legs and back spikes sit behind the body.
+    shape("M44,176 Q-6,176 -14,116 Q8,146 40,132 Z", DINO_G, 6) +
+    tube("M70,168 V186 M118,168 V186", DINO_G, 24, 6) +
+    shape("M28,122 L14,100 L44,104 Z", DINO_SPIKE, 4) +
+    shape("M42,98 L36,72 L64,86 Z", DINO_SPIKE, 4) +
+    shape("M86,32 L80,4 L106,16 Z", DINO_SPIKE, 4) +
+    shape("M112,16 L118,-10 L136,12 Z", DINO_SPIKE, 4) +
+    box(24, 82, 124, 108, [60, 52, 44, 44], DINO_G, 6) +
+    `<ellipse cx="96" cy="146" rx="34" ry="30" fill="#e6f7c9"/>` +
+    box(78, 10, 122, 104, [52, 52, 34, 46], DINO_G, 6) +
+    // Nostrils and a tiny arm.
+    `<circle cx="184" cy="46" r="3" fill="${INK}"/><circle cx="192" cy="48" r="3" fill="${INK}"/>` +
+    tube("M136,130 Q150,130 158,140", DINO_G, 12, 5) +
+    cheeks(92, 108, 172),
   ROBOT:
-    `<rect x="94" y="0" width="12" height="22" fill="${INK}"/>` +
-    disc(100, 4, 12, "#ff4f9a", 4) +
-    box(20, 20, 160, 166, 18, "#c9d6e3", 6),
+    // Antenna, arms, legs and body sit behind the head.
+    `<rect x="95" y="2" width="10" height="26" fill="${INK}"/>` +
+    disc(100, 6, 13, "#ff4f9a", 4) +
+    tube("M58,156 Q36,156 30,174 M142,156 Q164,156 170,174", "#c9d6e3", 14, 5) +
+    tube("M80,178 V200 M120,178 V200", "#9fb3c8", 14, 5) +
+    box(62, 198, 36, 18, [9, 9, 4, 4], "#9fb3c8", 5) +
+    box(102, 198, 36, 18, [9, 9, 4, 4], "#9fb3c8", 5) +
+    box(52, 138, 96, 46, 14, "#c9d6e3", 6) +
+    box(70, 148, 60, 24, 8, "#eaf2f8", 4) +
+    `<circle cx="84" cy="160" r="5" fill="#ff4f9a"/><circle cx="100" cy="160" r="5" fill="#ffd23f"/><circle cx="116" cy="160" r="5" fill="#05b5c4"/>` +
+    // Ear bolts, then the head and its screen.
+    box(8, 62, 30, 44, 8, "#9fb3c8", 5) +
+    box(162, 62, 30, 44, 8, "#9fb3c8", 5) +
+    box(24, 22, 152, 126, 26, "#c9d6e3", 6) +
+    box(42, 40, 116, 92, 16, "#eaf2f8", 4) +
+    `<circle cx="38" cy="36" r="3" fill="${INK}"/><circle cx="162" cy="36" r="3" fill="${INK}"/><circle cx="38" cy="134" r="3" fill="${INK}"/><circle cx="162" cy="134" r="3" fill="${INK}"/>` +
+    cheeks(112, 58, 142),
   MUSHROOM:
-    box(50, 100, 100, 96, [20, 20, 30, 30], "#fff3d6", 6) +
+    box(42, 96, 116, 100, [20, 20, 34, 34], "#fff3d6", 6) +
     box(0, 4, 200, 112, [100, 100, 30, 30], "#ff6b6b", 6) +
-    `<circle cx="38" cy="34" r="12" fill="#fff"/><circle cx="159" cy="45" r="9" fill="#fff"/>`,
+    `<circle cx="38" cy="40" r="13" fill="#fff"/><circle cx="160" cy="50" r="10" fill="#fff"/><circle cx="100" cy="24" r="9" fill="#fff"/><circle cx="104" cy="76" r="14" fill="#fff"/>` +
+    cheeks(160, 66, 134),
   STAR: `<g transform="rotate(45 100 100)">${box(22, 22, 156, 156, 44, "#ffd23f", 6)}</g>`,
 };
 
-function face(m: number): string {
+// Where each pet's face goes: (x, y) is the top centre of its eyes, s its scale. The chicken's
+// beak stands in for a mouth.
+type FacePlace = { x: number; y: number; s: number; mouth: boolean };
+const FACE_AT: Record<string, Partial<FacePlace>> = {
+  CHICK: { y: 60, mouth: false },
+  ROBOT: { y: 58, s: 0.95 },
+  DINO: { x: 140, y: 34, s: 0.7 },
+  MUSHROOM: { y: 124, s: 0.72 },
+};
+
+function face(m: number, pet: string): string {
+  const at: FacePlace = { x: 100, y: 62, s: 1, mouth: true, ...FACE_AT[pet] };
   const eyeH = m === 0 ? 8 : m === 1 ? 22 : 28;
   const eye = (x: number) => `<rect class="eye" x="${x}" y="62" width="18" height="${eyeH}" rx="${Math.min(9, eyeH / 2)}" fill="${INK}"/>`;
-  const mouth =
-    m === 0
+  const mouth = !at.mouth
+    ? ""
+    : m === 0
       ? `<rect x="78" y="116" width="44" height="4" rx="2" fill="${INK}"/>`
       : m === 1
         ? `<path d="M83,113 Q100,128 117,113" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>`
         : `<path d="${roundRect(74, 106, 52, 22, [0, 0, 26, 26])}" fill="${INK}"/>`;
-  return eye(66) + eye(116) + mouth;
+  return `<g transform="translate(${at.x} ${at.y}) scale(${at.s}) translate(-100 -62)">${eye(66) + eye(116) + mouth}</g>`;
 }
 
 function pill(cx: number, y: number, label: string, fill: string, text: string): string {
@@ -181,7 +256,7 @@ const RENDER: Record<BlockId, (d: Profile, o: Options, p: Palette, w: number, h:
     if (lastWeek > 0)
       out.push(`<text class="lbl" x="260" y="64" text-anchor="middle" font-size="24" style="fill:#c2185b">+${lastWeek} THIS WEEK · HAPPIER!</text>`);
 
-    out.push(`<g transform="translate(160 86)"><g class="pet">${PET_SHAPES[o.pet] ?? PET_SHAPES.BLOB}${face(m)}</g></g>`);
+    out.push(`<g transform="translate(160 86)"><g class="pet">${PET_SHAPES[o.pet] ?? PET_SHAPES.BLOB}${face(m, o.pet)}</g></g>`);
 
     if (m > 0)
       out.push(
