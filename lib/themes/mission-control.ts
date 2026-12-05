@@ -1,5 +1,6 @@
 import type { Profile } from "../github";
 import type { Mode, Options } from "../layout";
+import { esc, fit, n, wrap } from "./svg";
 import type { Theme } from "./types";
 
 const FULL = 820;
@@ -48,37 +49,6 @@ const css = (p: Palette) => `<style>
 .blink{animation:blink 1.2s steps(1) infinite}
 @keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0.25}}
 </style>`;
-
-const esc = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-// Rough monospace fitting: about 0.6em per character.
-const fit = (s: string, px: number, size: number) => {
-  const max = Math.max(1, Math.floor(px / (size * 0.6)));
-  return s.length <= max ? s : s.slice(0, max - 1) + "…";
-};
-
-function wrap(s: string, px: number, size: number, maxLines: number): string[] {
-  const max = Math.max(1, Math.floor(px / (size * 0.6)));
-  const lines: string[] = [];
-  let cur = "";
-  for (const word of s.split(/\s+/).filter(Boolean)) {
-    const next = cur ? `${cur} ${word}` : word;
-    if (next.length <= max) cur = next;
-    else {
-      if (cur) lines.push(cur);
-      cur = word.length > max ? word.slice(0, max - 1) + "…" : word;
-    }
-  }
-  if (cur) lines.push(cur);
-  if (lines.length > maxLines) {
-    lines.length = maxLines;
-    lines[maxLines - 1] = fit(lines[maxLines - 1] + "…", px, size);
-  }
-  return lines;
-}
-
-const n = (x: number) => +x.toFixed(1);
 
 type Ctx = { p: Palette; o: Options; w: number; h: number };
 
@@ -227,6 +197,9 @@ function card(id: BlockId, d: Profile, p: Palette, o: Options): string {
 }
 
 export const missionControl: Theme = {
+  name: "Mission Control",
+  description: "A radar sweep of your weekly contributions, language telemetry and a launch-status board.",
+  tags: ["Animated", "Dashboard", "Dark & light"],
   width: FULL,
   blocks: BLOCKS,
   rows: [["header"], ["radar", "languages", "crew"], ["log", "status"], ["footer"]],

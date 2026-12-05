@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { widthPercent, type Layout, type Mode, type Options } from "@/lib/layout";
+import { widthPercent, type Mode, type Options } from "@/lib/layout";
+import type { ThemeInfo } from "@/lib/themes/types";
 
-// Knows nothing about any particular theme: the slug's layout (blocks, rows, text options)
-// comes from /SLUG/layout.json, and everything on this page is built from it.
+// Knows nothing about any particular theme: the gallery, the dropdown, the option fields, the
+// block list and the README code are all built from the `themes` list the page passes in.
 
 type Variant = "auto" | "dark" | "light";
 
 const LOGIN = /^[A-Za-z0-9-]{1,39}$/;
-const SLUG = /^[A-Za-z0-9_-]{1,64}$/;
+const SAMPLE = "_sample"; // made-up profile the server renders without calling GitHub
 
 // Wait until typing pauses before asking the server for anything.
 function useDebounced<T>(value: T, ms: number): T {
@@ -21,15 +22,15 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-type Spec = { base: string; layout: Layout; opts: Options; selected: string[]; user: string };
+type Spec = { base: string; theme: ThemeInfo; opts: Options; selected: string[]; user: string };
 
-// The image URL for one block. A text option only rides along on the blocks that show it,
+// The image URL for one block. An option only rides along on the blocks that show it,
 // and only when it differs from the theme's default.
 function blockUrl(spec: Spec, id: string, mode: Mode): string {
   const q = new URLSearchParams({ mode });
-  for (const o of spec.layout.options) {
+  for (const o of spec.theme.options) {
     const v = (spec.opts[o.id] ?? "").trim();
-    if (o.blocks.includes(id) && v && v !== o.default) q.set(o.id, v);
+    if (o.blocks.includes(id) && v && v.toUpperCase() !== o.default.toUpperCase()) q.set(o.id, v);
   }
   return `${spec.base}/${id}?${q}`;
 }
@@ -38,7 +39,7 @@ const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").rep
 
 function pictureHtml(spec: Spec, id: string, variant: Variant): string {
   const img = (mode: Mode) =>
-    `<img alt="${attr(`${spec.layout.blocks[id].label} · ${spec.user}`)}" src="${attr(blockUrl(spec, id, mode))}" width="${widthPercent(spec.layout, id)}">`;
+    `<img alt="${attr(`${spec.theme.blocks[id].label} · ${spec.user}`)}" src="${attr(blockUrl(spec, id, mode))}" width="${widthPercent(spec.theme, id)}">`;
   if (variant !== "auto") return img(variant);
   // No whitespace anywhere inside <picture>: it is an inline element, so a line break or an
   // indent in it renders as a space, and those spaces push a full row past 100% so it wraps.
@@ -52,7 +53,7 @@ function pictureHtml(spec: Spec, id: string, variant: Variant): string {
 }
 
 const rowsFor = (spec: Spec) =>
-  spec.layout.rows.map((r) => r.filter((id) => spec.selected.includes(id))).filter((r) => r.length);
+  spec.theme.rows.map((r) => r.filter((id) => spec.selected.includes(id))).filter((r) => r.length);
 
 // Blocks in a row are joined with no whitespace at all: a space between images would
 // push the row past 100% and make it wrap. Each block carries its own margin instead.
@@ -61,57 +62,50 @@ function buildSnippet(spec: Spec, variant: Variant): string {
   return ['<div align="center">', rows.join("\n<br>\n"), "</div>"].join("\n");
 }
 
-export default function Builder() {
+const defaultsOf = (t: ThemeInfo): Options => Object.fromEntries(t.options.map((o) => [o.id, o.default]));
+const titleCase = (s: string) => s[0].toUpperCase() + s.slice(1).toLowerCase();
+
+export default function Builder({ themes }: { themes: ThemeInfo[] }) {
   const [origin, setOrigin] = useState("https://YOUR-SITE");
   const [user, setUser] = useState("");
-  const [slug, setSlug] = useState("");
   const [variant, setVariant] = useState<Variant>("auto");
+  const [previewMode, setPreviewMode] = useState<Mode>("dark");
   const [copied, setCopied] = useState(false);
 
-  // The slug's theme layout, and the choices made against it.
-  const [layout, setLayout] = useState<Layout | null>(null);
-  const [layoutError, setLayoutError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [opts, setOpts] = useState<Options>({});
+  // The chosen theme, and the choices made against it. Picking a theme resets them.
+  const [themeId, setThemeId] = useState(themes[0].id);
+  const theme = themes.find((t) => t.id === themeId) ?? themes[0];
+  const [selected, setSelected] = useState<string[]>(theme.rows.flat());
+  const [opts, setOpts] = useState<Options>(defaultsOf(theme));
 
   useEffect(() => setOrigin(window.location.origin), []);
 
-  const userOk = LOGIN.test(user);
-  const slugOk = SLUG.test(slug);
-
-  // Load the theme behind the slug. A new theme starts with all its blocks and default texts.
-  const debouncedSlug = useDebounced(slugOk ? slug : "", 500);
+  // A fixed colour scheme leaves only one thing to preview.
   useEffect(() => {
-    setLayout(null);
-    setLayoutError(null);
-    if (!debouncedSlug) return;
-    let cancelled = false;
-    fetch(`/${debouncedSlug}/layout.json`)
-      .then(async (res) => {
-        if (cancelled) return;
-        if (!res.ok) return setLayoutError(res.status === 404 ? "Unknown skin slug." : `Server returned ${res.status}.`);
-        const l = (await res.json()) as Layout;
-        if (cancelled) return;
-        setLayout(l);
-        setSelected(l.rows.flat());
-        setOpts(Object.fromEntries(l.options.map((o) => [o.id, o.default])));
-      })
-      .catch(() => !cancelled && setLayoutError("Could not reach the server."));
-    return () => {
-      cancelled = true;
-    };
-  }, [debouncedSlug]);
+    if (variant !== "auto") setPreviewMode(variant);
+  }, [variant]);
 
-  const ready = userOk && !!layout && selected.length > 0;
-  const spec: Spec | null = layout
-    ? { base: `${origin}/${slug}/${userOk ? user : "GITHUB-USERNAME"}`, layout, opts, selected, user: userOk ? user : "GITHUB-USERNAME" }
-    : null;
-  const snippet = spec ? buildSnippet(spec, variant) : "";
+  function pickTheme(id: string) {
+    const t = themes.find((x) => x.id === id);
+    if (!t) return;
+    setThemeId(id);
+    setSelected(t.rows.flat());
+    setOpts(defaultsOf(t));
+  }
 
+  const userOk = LOGIN.test(user);
+  const shownUser = userOk ? user : "GITHUB-USERNAME";
+  const allBlocks = theme.rows.flat();
+  const spec: Spec = { base: `${origin}/${theme.id}/${shownUser}`, theme, opts, selected, user: shownUser };
+  const ready = userOk && selected.length > 0;
+  const snippet = buildSnippet(spec, variant);
+
+  // The preview always shows something: your data once the username is valid, sample data before.
+  const previewSpec: Spec = { ...spec, base: `${origin}/${theme.id}/${userOk ? user : SAMPLE}` };
   // Debounce a string, not the object: a new object every render would restart the timer forever.
-  const previewKey = useDebounced(ready && spec ? JSON.stringify(spec) : "", 700);
+  const previewKey = useDebounced(selected.length ? JSON.stringify(previewSpec) : "", 600);
   const preview: Spec | null = previewKey ? JSON.parse(previewKey) : null;
-  const modes: Mode[] = variant === "auto" ? ["dark", "light"] : [variant];
+  const previewIsSample = !!preview && preview.base.endsWith(`/${SAMPLE}`);
 
   // Ask the server once per preview, so a typo shows its reason ("GitHub user not found")
   // instead of a row of broken images.
@@ -119,10 +113,11 @@ export default function Builder() {
   const [checking, setChecking] = useState(false);
   useEffect(() => {
     setProblem(null);
+    setChecking(false);
     if (!previewKey) return;
     const p = JSON.parse(previewKey) as Spec;
     const first = rowsFor(p)[0]?.[0];
-    if (!first) return;
+    if (!first || p.base.endsWith(`/${SAMPLE}`)) return;
     let cancelled = false;
     setChecking(true);
     fetch(`${p.base}/${first}?mode=dark`)
@@ -144,99 +139,312 @@ export default function Builder() {
   async function copy() {
     await navigator.clipboard.writeText(snippet);
     setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    setTimeout(() => setCopied(false), 1800);
   }
 
+  const step = (n: number) => (theme.options.length > 0 ? n : n - 1);
+
   return (
-    <main style={s.main}>
-      <h1 style={{ margin: 0 }}>README skins</h1>
-      <p style={s.muted}>
-        Each block is its own image. The code below places them side by side so they read as one dashboard: paste it
-        into the README of your <code>username/username</code> repository.
-      </p>
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <a className="brand" href="#">
+            <span className="brand-mark" aria-hidden>
+              GP
+            </span>
+            Git Preety Skins
+          </a>
+          <nav className="topnav">
+            <a href="#themes">Themes</a>
+            <a href="#install">How to install</a>
+          </nav>
+        </div>
+      </header>
 
-      <div style={s.grid}>
-        <label style={s.label}>
-          GitHub username
-          <input style={s.input} value={user} onChange={(e) => setUser(e.target.value.trim())} placeholder="octocat" />
-          {user && !userOk && <span style={s.err}>Letters, numbers and dashes only.</span>}
-        </label>
-        <label style={s.label}>
-          Skin slug
-          <input style={s.input} value={slug} onChange={(e) => setSlug(e.target.value.trim())} placeholder="secret slug" />
-          {slug && !slugOk && <span style={s.err}>Letters, numbers, dashes and underscores only.</span>}
-          {slugOk && layoutError && <span style={s.err}>{layoutError}</span>}
-        </label>
-        <label style={s.label}>
-          Colour scheme
-          <select style={s.input} value={variant} onChange={(e) => setVariant(e.target.value as Variant)}>
-            <option value="auto">Follow the viewer&apos;s GitHub theme</option>
-            <option value="dark">Always dark</option>
-            <option value="light">Always light</option>
-          </select>
-        </label>
-        {layout?.options.map((o) => (
-          <label key={o.id} style={s.label}>
-            {o.label}
-            <input
-              style={s.input}
-              value={opts[o.id] ?? ""}
-              maxLength={40}
-              onChange={(e) => setOpts((cur) => ({ ...cur, [o.id]: e.target.value }))}
-            />
-          </label>
-        ))}
-      </div>
+      <section className="hero">
+        <h1>Make your GitHub profile come alive</h1>
+        <p>
+          Animated, data-driven themes for your profile README. Pick a theme, enter your username and paste one snippet:
+          it keeps itself up to date.
+        </p>
+        <div className="hero-chips">
+          <span className="chip">
+            <span className="chip-dot" /> {themes.length} themes
+          </span>
+          <span className="chip">Dark &amp; light aware</span>
+          <span className="chip">Refreshes every 30 min</span>
+          <span className="chip">No sign-in needed</span>
+        </div>
+      </section>
 
-      {layout && (
-        <fieldset style={s.fieldset}>
-          <legend>Blocks</legend>
-          {layout.rows.flat().map((id) => (
-            <label key={id} style={s.check}>
-              <input type="checkbox" checked={selected.includes(id)} onChange={() => toggle(id)} /> {layout.blocks[id].label}
-            </label>
-          ))}
-        </fieldset>
-      )}
+      <main className="workspace">
+        <div className="controls">
+          <section className="panel" aria-labelledby="setup-title">
+            <div className="panel-head">
+              <h2 className="panel-title" id="setup-title">
+                <span className="step">1</span> Set up
+              </h2>
+            </div>
+            <div className="fields">
+              <label className="field field-wide">
+                <span className="field-label">GitHub username</span>
+                <span className={`input-group${user && !userOk ? " invalid" : ""}`}>
+                  <span className="prefix">github.com/</span>
+                  <input
+                    className="input"
+                    value={user}
+                    onChange={(e) => setUser(e.target.value.trim())}
+                    placeholder="octocat"
+                    autoComplete="off"
+                    spellCheck={false}
+                  />
+                </span>
+                {user && !userOk ? (
+                  <span className="field-error">Letters, numbers and dashes only.</span>
+                ) : (
+                  <span className="field-note">Only your public profile data is used. Nothing is stored.</span>
+                )}
+              </label>
 
-      <div style={s.codeHead}>
-        <strong>README code</strong>
-        <button style={s.button} onClick={copy} disabled={!ready}>
-          {copied ? "Copied" : "Copy"}
-        </button>
-      </div>
-      {spec ? <pre style={s.pre}>{snippet}</pre> : <p style={s.muted}>Enter your skin slug to load its blocks.</p>}
+              <label className="field field-wide">
+                <span className="field-label">Theme</span>
+                <select className="select" value={theme.id} onChange={(e) => pickTheme(e.target.value)}>
+                  {themes.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-      <strong>Preview</strong>
-      {!preview && <p style={s.muted}>Fill in the username and slug, and pick at least one block.</p>}
-      {preview && checking && <p style={s.muted}>Loading…</p>}
-      {preview && problem && <p style={s.err}>Couldn&apos;t load the skin: {problem}</p>}
-      {preview &&
-        !checking &&
-        !problem &&
-        modes.map((mode) => (
-          <div key={mode} style={{ ...s.preview, background: mode === "dark" ? "#0d1117" : "#ffffff" }}>
-            <span style={{ ...s.muted, color: mode === "dark" ? "#8b949e" : "#57606a" }}>GitHub {mode} theme</span>
-            {/* The exact README code, forced to this colour scheme, so the preview wraps
-                exactly where GitHub would. Every value in it is escaped by buildSnippet. */}
-            <div style={{ width: "100%", maxWidth: 830 }} dangerouslySetInnerHTML={{ __html: buildSnippet(preview, mode) }} />
-          </div>
-        ))}
-    </main>
+              <div className="field field-wide">
+                <span className="field-label" id="scheme-label">
+                  Colour scheme
+                </span>
+                <div className="segmented" role="group" aria-labelledby="scheme-label">
+                  {(
+                    [
+                      ["auto", "Auto"],
+                      ["dark", "Always dark"],
+                      ["light", "Always light"],
+                    ] as [Variant, string][]
+                  ).map(([v, label]) => (
+                    <button key={v} type="button" aria-pressed={variant === v} onClick={() => setVariant(v)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="field-note">
+                  {variant === "auto" ? "Matches each visitor's GitHub theme." : "Same look for every visitor."}
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {theme.options.length > 0 && (
+            <section className="panel" aria-labelledby="custom-title">
+              <div className="panel-head">
+                <h2 className="panel-title" id="custom-title">
+                  <span className="step">2</span> Customize
+                </h2>
+              </div>
+              <div className="fields">
+                {theme.options.map((o) => (
+                  <label key={`${theme.id}-${o.id}`} className={`field${theme.options.length === 1 ? " field-wide" : ""}`}>
+                    <span className="field-label">{o.label}</span>
+                    {o.choices ? (
+                      <select
+                        className="select"
+                        value={opts[o.id] ?? o.default}
+                        onChange={(e) => setOpts((cur) => ({ ...cur, [o.id]: e.target.value }))}
+                      >
+                        {o.choices.map((c) => (
+                          <option key={c} value={c}>
+                            {titleCase(c)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        className="input"
+                        value={opts[o.id] ?? ""}
+                        maxLength={60}
+                        placeholder={o.default}
+                        onChange={(e) => setOpts((cur) => ({ ...cur, [o.id]: e.target.value }))}
+                      />
+                    )}
+                  </label>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="panel" aria-labelledby="blocks-title">
+            <div className="panel-head">
+              <h2 className="panel-title" id="blocks-title">
+                <span className="step">{step(3)}</span> Blocks
+              </h2>
+              <div className="link-buttons">
+                <button
+                  type="button"
+                  className="link-button"
+                  disabled={selected.length === allBlocks.length}
+                  onClick={() => setSelected(allBlocks)}
+                >
+                  All
+                </button>
+                <button type="button" className="link-button" disabled={selected.length === 0} onClick={() => setSelected([])}>
+                  None
+                </button>
+              </div>
+            </div>
+            <p className="panel-hint">
+              {selected.length} of {allBlocks.length} shown. Each block is its own image.
+            </p>
+            <div className="toggles">
+              {allBlocks.map((id) => {
+                const on = selected.includes(id);
+                return (
+                  <label key={`${theme.id}-${id}`} className={`toggle${on ? " on" : ""}`}>
+                    <input type="checkbox" checked={on} onChange={() => toggle(id)} />
+                    <span className="tick" aria-hidden>
+                      ✓
+                    </span>
+                    {theme.blocks[id].label}
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="panel" id="themes" aria-labelledby="themes-title">
+            <div className="panel-head">
+              <h2 className="panel-title" id="themes-title">
+                <span className="step">{step(4)}</span> Themes
+              </h2>
+              <span className="field-note">{themes.length} available</span>
+            </div>
+            <div className="gallery">
+              {themes.map((t) => {
+                const active = t.id === theme.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => pickTheme(t.id)}
+                    aria-pressed={active}
+                    className={`theme-card${active ? " active" : ""}`}
+                  >
+                    <div className="theme-thumb">
+                      <img src={`/${t.id}/${SAMPLE}?mode=dark`} alt="" loading="lazy" />
+                    </div>
+                    {active && <span className="selected-badge">✓ Selected</span>}
+                    <div className="theme-body">
+                      <span className="theme-name">{t.name}</span>
+                      <span className="theme-desc">{t.description}</span>
+                      <span className="theme-tags">
+                        {t.tags.map((tag) => (
+                          <span key={tag} className="tag">
+                            {tag}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        <div className="output">
+          <section className="panel" aria-labelledby="preview-title">
+            <div className="panel-head">
+              <h2 className="panel-title" id="preview-title">
+                Live preview
+              </h2>
+              <div className="segmented" role="group" aria-label="Preview colour scheme" style={{ width: 180 }}>
+                {(["dark", "light"] as Mode[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={previewMode === m}
+                    disabled={variant !== "auto" && variant !== m}
+                    onClick={() => setPreviewMode(m)}
+                  >
+                    {titleCase(m)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {previewIsSample && (
+              <div className="notice info" role="status">
+                Showing sample data. Enter your GitHub username to see your own profile.
+              </div>
+            )}
+            {problem && (
+              <div className="notice error" role="alert">
+                Couldn&apos;t load your skin: {problem}
+              </div>
+            )}
+
+            <div className={`readme-frame ${previewMode}`}>
+              <div className="readme-bar">
+                <span className="file-icon" aria-hidden>
+                  ☰
+                </span>
+                {userOk ? `${user} / README.md` : "README.md"}
+              </div>
+              <div className="readme-body">
+                {!preview ? (
+                  <p style={{ color: previewMode === "dark" ? "#8b949e" : "#59636e", margin: 0 }}>
+                    Pick at least one block to preview.
+                  </p>
+                ) : checking ? (
+                  <div className="skeleton" aria-label="Loading preview" />
+                ) : problem ? null : (
+                  // The exact README code, forced to this colour scheme, so the preview wraps exactly
+                  // where GitHub would. Every value in it is escaped by buildSnippet.
+                  <div className="readme-content" dangerouslySetInnerHTML={{ __html: buildSnippet(preview, previewMode) }} />
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="panel" id="install" aria-labelledby="code-title">
+            <div className="panel-head">
+              <h2 className="panel-title" id="code-title">
+                README code
+              </h2>
+              <button type="button" className="btn btn-primary" onClick={copy} disabled={!ready}>
+                {copied ? "✓ Copied" : "Copy code"}
+              </button>
+            </div>
+            {!ready && (
+              <p className="panel-hint">
+                {userOk ? "Pick at least one block to get the code." : "Enter your GitHub username to get code you can copy."}
+              </p>
+            )}
+            <pre className="code">{snippet}</pre>
+            <ol className="steps" style={{ marginTop: 14 }}>
+              <li>
+                Open the repository named after your username: <code>{userOk ? `${user}/${user}` : "username/username"}</code>.
+                Create it if it doesn&apos;t exist.
+              </li>
+              <li>
+                Paste the code into <code>README.md</code> exactly as copied, with no blank lines inside it.
+              </li>
+              <li>Commit. Your profile shows the skin, and it refreshes on its own.</li>
+            </ol>
+          </section>
+        </div>
+      </main>
+
+      <footer className="footer">
+        <span>Git Preety Skins · themes for GitHub profile READMEs</span>
+        <span>Images are cached for about 30 minutes, so new activity can take a while to appear.</span>
+      </footer>
+    </>
   );
 }
-
-const s: Record<string, React.CSSProperties> = {
-  main: { fontFamily: "ui-monospace, monospace", padding: 32, maxWidth: 960, margin: "0 auto", display: "grid", gap: 16 },
-  muted: { color: "#57606a", margin: 0 },
-  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 },
-  label: { display: "grid", gap: 6, fontSize: 14 },
-  input: { font: "inherit", padding: "8px 10px", border: "1px solid #d0d7de", borderRadius: 6 },
-  err: { color: "#cf222e", fontSize: 13, margin: 0 },
-  fieldset: { border: "1px solid #d0d7de", borderRadius: 6, display: "flex", flexWrap: "wrap", gap: "8px 20px", fontSize: 14 },
-  check: { display: "flex", alignItems: "center", gap: 6, cursor: "pointer" },
-  codeHead: { display: "flex", justifyContent: "space-between", alignItems: "center" },
-  button: { font: "inherit", padding: "6px 14px", borderRadius: 6, border: "1px solid #d0d7de", cursor: "pointer" },
-  pre: { background: "#f6f8fa", border: "1px solid #d0d7de", borderRadius: 6, padding: 16, overflowX: "auto", margin: 0, maxHeight: 360 },
-  preview: { border: "1px solid #d0d7de", borderRadius: 6, padding: 16, display: "grid", gap: 8, justifyItems: "center" },
-};
