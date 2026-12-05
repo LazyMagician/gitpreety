@@ -184,8 +184,24 @@ function face(m: number, pet: string): string {
   return `<g transform="translate(${at.x} ${at.y}) scale(${at.s}) translate(-100 -62)">${eye(66) + eye(116) + mouth}</g>`;
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+// How old the GitHub account is, in the largest whole unit.
+function age(createdAt: number): string {
+  const days = Math.max(0, Math.floor((Date.now() - createdAt) / DAY));
+  const [k, unit] = days >= 365 ? [Math.floor(days / 365.25), "YR"] : days >= 30 ? [Math.floor(days / 30.4), "MO"] : [days, "DAY"];
+  return `${k} ${unit}${k === 1 ? "" : "S"}`;
+}
+// Weeks in a row with any activity, counting back from the latest one.
+function streak(weeks: number[]): number {
+  let k = 0;
+  for (let i = weeks.length - 1; i >= 0 && weeks[i] > 0; i--) k++;
+  return k;
+}
+
+const pillWidth = (label: string) => label.length * 12.5 + 34;
+
 function pill(cx: number, y: number, label: string, fill: string, text: string): string {
-  const w = label.length * 12.5 + 34;
+  const w = pillWidth(label);
   return (
     `<rect x="${n(cx - w / 2)}" y="${y}" width="${n(w)}" height="48" rx="24" fill="${fill}" stroke="${INK}" stroke-width="4"/>` +
     `<text x="${n(cx)}" y="${y + 31}" text-anchor="middle" font-size="20" style="fill:${text}">${esc(label)}</text>`
@@ -270,11 +286,19 @@ const RENDER: Record<BlockId, (d: Profile, o: Options, p: Palette, w: number, h:
     );
     out.push(`</g></svg>`);
 
-    // The buttons under the screen (for show: a README image can't be clicked).
+    // The three buttons under the screen read out the pet's vitals: numbers shown nowhere else.
     const by = sy + 400 + 22;
-    out.push(pill(w / 2 - 190, by, "A · NEW REPO", "#6a3fa0", "#ffffff"));
-    out.push(pill(w / 2, by, "B · COMMIT", "#ffe066", "#2b2140"));
-    out.push(pill(w / 2 + 196, by, "C · CONTRIBUTE", "#05d9e8", "#2b2140"));
+    const pills: [string, string, string][] = [
+      [`AGE · ${age(d.createdAt)}`, "#6a3fa0", "#ffffff"],
+      [`STREAK · ${streak(d.weeks)} WK`, "#ffe066", "#2b2140"],
+      [`BEST · ${Math.max(0, ...d.weeks)}/WK`, "#05d9e8", "#2b2140"],
+    ];
+    const gap = 20;
+    let px = (w - pills.reduce((a, [l]) => a + pillWidth(l), 0) - gap * (pills.length - 1)) / 2;
+    for (const [label, fill, text] of pills) {
+      out.push(pill(px + pillWidth(label) / 2, by, label, fill, text));
+      px += pillWidth(label) + gap;
+    }
     return out.join("");
   },
 
