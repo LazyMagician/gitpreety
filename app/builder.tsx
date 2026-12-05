@@ -66,8 +66,11 @@ function buildSnippet(spec: Spec, variant: Variant): string {
 const defaultsOf = (t: ThemeInfo): Options => Object.fromEntries(t.options.map((o) => [o.id, o.default]));
 const titleCase = (s: string) => s[0].toUpperCase() + s.slice(1).toLowerCase();
 
-export default function Builder({ themes }: { themes: ThemeInfo[] }) {
+export default function Builder({ themes, siteUrl }: { themes: ThemeInfo[]; siteUrl?: string }) {
+  // `origin` is where this page is served from (the preview's images); `site` goes in the README
+  // code: the main address when known, so copying from a snapshot deployment still works.
   const [origin, setOrigin] = useState("https://YOUR-SITE");
+  const site = siteUrl ?? origin;
   const [user, setUser] = useState("");
   const [variant, setVariant] = useState<Variant>("auto");
   const [previewMode, setPreviewMode] = useState<Mode>("dark");
@@ -133,7 +136,7 @@ export default function Builder({ themes }: { themes: ThemeInfo[] }) {
   }
 
   const permanent = current?.permanent ? current.token : null;
-  const spec: Spec = { base: `${origin}/k/${permanent ?? "YOUR-ACCESS-LINK"}`, theme, opts, selected, user: shownUser };
+  const spec: Spec = { base: `${site}/k/${permanent ?? "YOUR-ACCESS-LINK"}`, theme, opts, selected, user: shownUser };
   const ready = userOk && selected.length > 0 && !!permanent;
   const snippet = buildSnippet(spec, variant);
 
