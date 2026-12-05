@@ -36,13 +36,15 @@ function pictureHtml(spec: Spec, id: BlockId, variant: Variant, user: string): s
   const img = (mode: Mode) =>
     `<img alt="${attr(`${BLOCKS[id].label} · ${user}`)}" src="${attr(blockUrl(spec, id, mode))}" width="${widthPercent(id)}">`;
   if (variant !== "auto") return img(variant);
-  return [
-    "<picture>",
-    `  <source media="(prefers-color-scheme: dark)" srcset="${attr(blockUrl(spec, id, "dark"))}">`,
-    `  <source media="(prefers-color-scheme: light)" srcset="${attr(blockUrl(spec, id, "light"))}">`,
-    `  ${img("dark")}`,
-    "</picture>",
-  ].join("\n");
+  // No whitespace anywhere inside <picture>: it is an inline element, so a line break or an
+  // indent in it renders as a space, and those spaces push a full row past 100% so it wraps.
+  return (
+    "<picture>" +
+    `<source media="(prefers-color-scheme: dark)" srcset="${attr(blockUrl(spec, id, "dark"))}">` +
+    `<source media="(prefers-color-scheme: light)" srcset="${attr(blockUrl(spec, id, "light"))}">` +
+    img("dark") +
+    "</picture>"
+  );
 }
 
 const rowsFor = (selected: Set<BlockId>) => ROWS.map((r) => r.filter((id) => selected.has(id))).filter((r) => r.length);
@@ -82,6 +84,29 @@ export default function Builder() {
   const previewKey = useDebounced(ready ? JSON.stringify(spec) : "", 700);
   const preview: Spec | null = previewKey ? JSON.parse(previewKey) : null;
   const modes: Mode[] = variant === "auto" ? ["dark", "light"] : [variant];
+
+  // Ask the server once per preview, so a typo shows its reason ("GitHub user not found",
+  // "Not found" for a wrong slug) instead of a row of broken images.
+  const [problem, setProblem] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  useEffect(() => {
+    setProblem(null);
+    if (!previewKey) return;
+    const { base } = JSON.parse(previewKey) as Spec;
+    let cancelled = false;
+    setChecking(true);
+    fetch(`${base}/footer?mode=dark`)
+      .then(async (res) => {
+        if (cancelled || res.ok) return;
+        const text = (await res.text()).trim();
+        setProblem(text === "Not found" ? "Unknown skin slug." : text || `Server returned ${res.status}.`);
+      })
+      .catch(() => !cancelled && setProblem("Could not reach the server."))
+      .finally(() => !cancelled && setChecking(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [previewKey]);
 
   function toggle(id: BlockId) {
     setSelected((cur) => {
@@ -154,25 +179,20 @@ export default function Builder() {
 
       <strong>Preview</strong>
       {!preview && <p style={s.muted}>Fill in the username and slug, and pick at least one block.</p>}
+      {preview && checking && <p style={s.muted}>Loading…</p>}
+      {preview && problem && <p style={s.err}>Couldn&apos;t load the skin: {problem}</p>}
       {preview &&
+        !checking &&
+        !problem &&
         modes.map((mode) => (
           <div key={mode} style={{ ...s.preview, background: mode === "dark" ? "#0d1117" : "#ffffff" }}>
             <span style={{ ...s.muted, color: mode === "dark" ? "#8b949e" : "#57606a" }}>GitHub {mode} theme</span>
-            {/* Same structure as the snippet: a centred box, rows of images, no gaps between them. */}
-            <div style={{ width: "100%", maxWidth: 830, textAlign: "center", lineHeight: 0 }}>
-              {rowsFor(selected).map((row, i) => (
-                <div key={i}>
-                  {row.map((id) => (
-                    <img
-                      key={id}
-                      src={blockUrl(preview, id, mode)}
-                      alt={BLOCKS[id].label}
-                      style={{ width: widthPercent(id), height: "auto", verticalAlign: "top" }}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
+            {/* The exact README code, forced to this colour scheme, so the preview wraps
+                exactly where GitHub would. Every value in it is escaped by buildSnippet. */}
+            <div
+              style={{ width: "100%", maxWidth: 830 }}
+              dangerouslySetInnerHTML={{ __html: buildSnippet(preview, selected, mode, shownUser) }}
+            />
           </div>
         ))}
     </main>
