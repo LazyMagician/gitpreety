@@ -142,8 +142,6 @@ export default function Builder({ themes }: { themes: ThemeInfo[] }) {
     setTimeout(() => setCopied(false), 1800);
   }
 
-  const step = (n: number) => (theme.options.length > 0 ? n : n - 1);
-
   return (
     <>
       <header className="topbar">
@@ -177,150 +175,69 @@ export default function Builder({ themes }: { themes: ThemeInfo[] }) {
         </div>
       </section>
 
+      <section className="setupbar" aria-label="Set up">
+        <div className="setupbar-inner">
+          <label className="field setup-user">
+          <span className="field-label">GitHub username</span>
+          <span className={`input-group${user && !userOk ? " invalid" : ""}`}>
+            <span className="prefix">github.com/</span>
+            <input
+              className="input"
+              value={user}
+              onChange={(e) => setUser(e.target.value.trim())}
+              placeholder="octocat"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </span>
+          {user && !userOk ? (
+            <span className="field-error">Letters, numbers and dashes only.</span>
+          ) : (
+            <span className="field-note">Only your public profile data is used. Nothing is stored.</span>
+          )}
+        </label>
+
+        <label className="field setup-theme">
+          <span className="field-label">Theme</span>
+          <select className="select" value={theme.id} onChange={(e) => pickTheme(e.target.value)}>
+            {themes.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="field setup-scheme">
+          <span className="field-label" id="scheme-label">
+            Colour scheme
+          </span>
+          <div className="segmented" role="group" aria-labelledby="scheme-label">
+            {(
+              [
+                ["auto", "Auto"],
+                ["dark", "Always dark"],
+                ["light", "Always light"],
+              ] as [Variant, string][]
+            ).map(([v, label]) => (
+              <button key={v} type="button" aria-pressed={variant === v} onClick={() => setVariant(v)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="field-note">
+            {variant === "auto" ? "Matches each visitor's GitHub theme." : "Same look for every visitor."}
+          </span>
+        </div>
+        </div>
+      </section>
+
       <main className="workspace">
         <div className="controls">
-          <section className="panel" aria-labelledby="setup-title">
-            <div className="panel-head">
-              <h2 className="panel-title" id="setup-title">
-                <span className="step">1</span> Set up
-              </h2>
-            </div>
-            <div className="fields">
-              <label className="field field-wide">
-                <span className="field-label">GitHub username</span>
-                <span className={`input-group${user && !userOk ? " invalid" : ""}`}>
-                  <span className="prefix">github.com/</span>
-                  <input
-                    className="input"
-                    value={user}
-                    onChange={(e) => setUser(e.target.value.trim())}
-                    placeholder="octocat"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                </span>
-                {user && !userOk ? (
-                  <span className="field-error">Letters, numbers and dashes only.</span>
-                ) : (
-                  <span className="field-note">Only your public profile data is used. Nothing is stored.</span>
-                )}
-              </label>
-
-              <label className="field field-wide">
-                <span className="field-label">Theme</span>
-                <select className="select" value={theme.id} onChange={(e) => pickTheme(e.target.value)}>
-                  {themes.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="field field-wide">
-                <span className="field-label" id="scheme-label">
-                  Colour scheme
-                </span>
-                <div className="segmented" role="group" aria-labelledby="scheme-label">
-                  {(
-                    [
-                      ["auto", "Auto"],
-                      ["dark", "Always dark"],
-                      ["light", "Always light"],
-                    ] as [Variant, string][]
-                  ).map(([v, label]) => (
-                    <button key={v} type="button" aria-pressed={variant === v} onClick={() => setVariant(v)}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                <span className="field-note">
-                  {variant === "auto" ? "Matches each visitor's GitHub theme." : "Same look for every visitor."}
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {theme.options.length > 0 && (
-            <section className="panel" aria-labelledby="custom-title">
-              <div className="panel-head">
-                <h2 className="panel-title" id="custom-title">
-                  <span className="step">2</span> Customize
-                </h2>
-              </div>
-              <div className="fields">
-                {theme.options.map((o) => (
-                  <label key={`${theme.id}-${o.id}`} className={`field${theme.options.length === 1 ? " field-wide" : ""}`}>
-                    <span className="field-label">{o.label}</span>
-                    {o.choices ? (
-                      <select
-                        className="select"
-                        value={opts[o.id] ?? o.default}
-                        onChange={(e) => setOpts((cur) => ({ ...cur, [o.id]: e.target.value }))}
-                      >
-                        {o.choices.map((c) => (
-                          <option key={c} value={c}>
-                            {titleCase(c)}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <input
-                        className="input"
-                        value={opts[o.id] ?? ""}
-                        maxLength={60}
-                        placeholder={o.default}
-                        onChange={(e) => setOpts((cur) => ({ ...cur, [o.id]: e.target.value }))}
-                      />
-                    )}
-                  </label>
-                ))}
-              </div>
-            </section>
-          )}
-
-          <section className="panel" aria-labelledby="blocks-title">
-            <div className="panel-head">
-              <h2 className="panel-title" id="blocks-title">
-                <span className="step">{step(3)}</span> Blocks
-              </h2>
-              <div className="link-buttons">
-                <button
-                  type="button"
-                  className="link-button"
-                  disabled={selected.length === allBlocks.length}
-                  onClick={() => setSelected(allBlocks)}
-                >
-                  All
-                </button>
-                <button type="button" className="link-button" disabled={selected.length === 0} onClick={() => setSelected([])}>
-                  None
-                </button>
-              </div>
-            </div>
-            <p className="panel-hint">
-              {selected.length} of {allBlocks.length} shown. Each block is its own image.
-            </p>
-            <div className="toggles">
-              {allBlocks.map((id) => {
-                const on = selected.includes(id);
-                return (
-                  <label key={`${theme.id}-${id}`} className={`toggle${on ? " on" : ""}`}>
-                    <input type="checkbox" checked={on} onChange={() => toggle(id)} />
-                    <span className="tick" aria-hidden>
-                      ✓
-                    </span>
-                    {theme.blocks[id].label}
-                  </label>
-                );
-              })}
-            </div>
-          </section>
-
           <section className="panel" id="themes" aria-labelledby="themes-title">
             <div className="panel-head">
               <h2 className="panel-title" id="themes-title">
-                <span className="step">{step(4)}</span> Themes
+                Themes
               </h2>
               <span className="field-note">{themes.length} available</span>
             </div>
@@ -355,6 +272,82 @@ export default function Builder({ themes }: { themes: ThemeInfo[] }) {
               })}
             </div>
           </section>
+
+          <section className="panel" aria-labelledby="blocks-title">
+            <div className="panel-head">
+              <h2 className="panel-title" id="blocks-title">
+                Blocks
+              </h2>
+              <div className="link-buttons">
+                <button
+                  type="button"
+                  className="link-button"
+                  disabled={selected.length === allBlocks.length}
+                  onClick={() => setSelected(allBlocks)}
+                >
+                  All
+                </button>
+                <button type="button" className="link-button" disabled={selected.length === 0} onClick={() => setSelected([])}>
+                  None
+                </button>
+              </div>
+            </div>
+            <p className="panel-hint">
+              {selected.length} of {allBlocks.length} shown. Each block is its own image.
+            </p>
+            <div className="toggles">
+              {allBlocks.map((id) => {
+                const on = selected.includes(id);
+                return (
+                  <label key={`${theme.id}-${id}`} className={`toggle${on ? " on" : ""}`}>
+                    <input type="checkbox" checked={on} onChange={() => toggle(id)} />
+                    <span className="tick" aria-hidden>
+                      ✓
+                    </span>
+                    {theme.blocks[id].label}
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+
+          {theme.options.length > 0 && (
+            <section className="panel" aria-labelledby="custom-title">
+              <div className="panel-head">
+                <h2 className="panel-title" id="custom-title">
+                  Customize
+                </h2>
+              </div>
+              <div className="fields">
+                {theme.options.map((o) => (
+                  <label key={`${theme.id}-${o.id}`} className={`field${theme.options.length === 1 ? " field-wide" : ""}`}>
+                    <span className="field-label">{o.label}</span>
+                    {o.choices ? (
+                      <select
+                        className="select"
+                        value={opts[o.id] ?? o.default}
+                        onChange={(e) => setOpts((cur) => ({ ...cur, [o.id]: e.target.value }))}
+                      >
+                        {o.choices.map((c) => (
+                          <option key={c} value={c}>
+                            {titleCase(c)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        className="input"
+                        value={opts[o.id] ?? ""}
+                        maxLength={60}
+                        placeholder={o.default}
+                        onChange={(e) => setOpts((cur) => ({ ...cur, [o.id]: e.target.value }))}
+                      />
+                    )}
+                  </label>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
 
         <div className="output">
