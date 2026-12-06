@@ -1,5 +1,8 @@
+import { dinoRunner } from "./themes/dino";
 import { missionControl } from "./themes/mission-control";
+import { mixtape } from "./themes/mixtape";
 import { noir } from "./themes/noir";
+import { racing } from "./themes/racing";
 import { tamagotchi } from "./themes/tamagotchi";
 import type { Theme, ThemeInfo } from "./themes/types";
 
@@ -8,8 +11,11 @@ export type { Theme, ThemeInfo };
 // The id is the URL segment: /<id>/<user>/<block>. The order here is the gallery's order.
 const THEMES: Record<string, Theme> = {
   "mission-control": missionControl,
+  mixtape: mixtape,
   noir: noir,
+  racing: racing,
   tamagotchi: tamagotchi,
+  "dino-runner": dinoRunner,
 };
 
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
