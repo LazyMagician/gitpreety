@@ -14,8 +14,8 @@ const L = M + PAD; // left edge of a full-width card's content
 
 const BLOCKS = {
   header: { w: FULL, h: 104, label: "Header" },
-  activity: { w: FULL / 2, h: 300, label: "Contribution towers" },
-  overview: { w: FULL / 2, h: 300, label: "Overview & tech blocks" },
+  overview: { w: FULL / 2, h: 180, label: "Overview" },
+  languages: { w: FULL / 2, h: 180, label: "Tech blocks · languages" },
   repos: { w: FULL, h: 196, label: "Repository builds" },
   stats: { w: FULL, h: 112, label: "Stat tiles" },
   factory: { w: FULL, h: 326, label: "Brick production line" },
@@ -60,8 +60,6 @@ text{font-family:${SANS};fill:${p.text}}
 .mut{fill:${p.muted}}
 .blink{animation:blink 1.2s steps(1) infinite}
 @keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0.25}}
-.rise{transform-box:fill-box;transform-origin:bottom;animation:rise .7s cubic-bezier(.2,.9,.3,1.2) both}
-@keyframes rise{from{transform:scaleY(0)}to{transform:scaleY(1)}}
 .drop{animation:drop 2.4s ease-in-out infinite}
 @keyframes drop{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
 .place{animation:place .4s cubic-bezier(.3,1.5,.5,1) both}
@@ -255,94 +253,32 @@ const RENDER: Record<BlockId, (d: Profile, c: Ctx) => string> = {
     return out.join("");
   },
 
-  activity(d, { p, w, h }) {
-    const out = [card(M, M, w - 2 * M, h - 2 * M, p)];
-    out.push(bars(L + 2, M + 18, 24));
-    out.push(`<text x="${L + 38}" y="${M + 38}" class="h" font-size="20">Contribution Activity</text>`);
-    out.push(`<text x="${L + 38}" y="${M + 58}" class="mut" font-size="13">Building activity, last ${d.weeks.length} weeks</text>`);
-
-    // Brick towers: one column per week, stacked from the bottom.
-    const ROWS = 10;
-    const gx0 = L, gx1 = L + 250, gy0 = M + 80, gy1 = M + 212;
-    const cols = Math.max(1, d.weeks.length);
-    const colW = (gx1 - gx0) / cols;
-    const rowH = (gy1 - gy0) / ROWS;
-    const cw = colW - 2.2, ch = rowH - 2.6;
-    const pk = peak(d);
-    const { level } = levels(pk);
-    d.weeks.forEach((v, i) => {
-      const x = gx0 + i * colW;
-      const filled = v > 0 && pk > 0 ? Math.max(1, Math.round((v / pk) * ROWS)) : 0;
-      const color = LEVEL_COLORS[level(v)];
-      for (let r = filled; r < ROWS; r++) {
-        out.push(`<rect x="${n(x)}" y="${n(gy1 - (r + 1) * rowH)}" width="${n(cw)}" height="${n(ch)}" rx="2" fill="${p.empty}"/>`);
-      }
-      if (filled === 0) return;
-      const cells: string[] = [];
-      for (let r = 0; r < filled; r++) {
-        const y = gy1 - (r + 1) * rowH;
-        cells.push(
-          `<rect x="${n(x)}" y="${n(y)}" width="${n(cw)}" height="${n(ch)}" rx="2" fill="${color}"/>` +
-            `<rect x="${n(x)}" y="${n(y + ch - 2)}" width="${n(cw)}" height="2" rx="1" fill="${shade(color, -0.2)}"/>`
-        );
-      }
-      const top = gy1 - filled * rowH;
-      cells.push(`<rect x="${n(x + cw * 0.22)}" y="${n(top - 2.4)}" width="${n(cw * 0.56)}" height="3.2" rx="1" fill="${shade(color, 0.25)}"/>`);
-      out.push(`<g class="rise" style="animation-delay:${i * 35}ms">${cells.join("")}</g>`);
-    });
-
-    // The total, on the right.
-    const dx = gx1 + 16;
-    out.push(`<line x1="${dx}" y1="${gy0 - 4}" x2="${dx}" y2="${gy1}" stroke="${p.rule}" stroke-width="1.5"/>`);
-    const cx = (dx + w - L) / 2;
-    const t = total(d);
-    const big = t >= 10000 ? fmt(t) : String(t);
-    out.push(`<text x="${n(cx)}" y="${gy0 + 52}" text-anchor="middle" class="h" font-size="${big.length > 4 ? 34 : 46}" letter-spacing="-1">${big}</text>`);
-    out.push(`<text x="${n(cx)}" y="${gy0 + 76}" text-anchor="middle" class="b" font-size="15">${unit(d)}</text>`);
-    const pill = `${d.weeks.length} weeks`;
-    const pw = pill.length * 8.2 + 26;
-    out.push(`<rect x="${n(cx - pw / 2)}" y="${gy0 + 92}" width="${n(pw)}" height="28" rx="14" fill="${BR.y}"/>`);
-    out.push(`<text x="${n(cx)}" y="${gy0 + 111}" text-anchor="middle" class="h" font-size="14.5" fill="#15171c" style="fill:#15171c">${pill}</text>`);
-
-    // Peak week and active weeks along the bottom.
-    const ry = gy1 + 22;
-    out.push(`<line x1="${L}" y1="${ry}" x2="${w - L}" y2="${ry}" stroke="${p.rule}" stroke-width="1.5"/>`);
-    const by = ry + 36;
-    const active = d.weeks.filter((v) => v > 0).length;
-    const mid = w / 2;
-    out.push(icon("calendar", L + 18, by - 17, 22, BR.r));
-    out.push(`<text x="${L + 50}" y="${by}" class="b" font-size="15">Peak week: ${pk}</text>`);
-    out.push(`<line x1="${mid + 4}" y1="${by - 18}" x2="${mid + 4}" y2="${by + 6}" stroke="${p.rule}" stroke-width="1.5"/>`);
-    out.push(icon("calendar", mid + 24, by - 17, 22, BR.b));
-    out.push(`<text x="${mid + 56}" y="${by}" class="b" font-size="15">${active} active weeks</text>`);
-    return out.join("");
-  },
-
   overview(d, { p, w, h }) {
     const iw = w - 2 * L;
-    // Overview card.
-    const h1 = 112;
-    const out = [card(M, M, w - 2 * M, h1, p)];
+    const out = [card(M, M, w - 2 * M, h - 2 * M, p)];
     out.push(brick(L + 2, M + 24, 30, 14, BR.y, 3, p.outline));
     out.push(`<text x="${L + 44}" y="${M + 36}" class="h" font-size="20">Overview</text>`);
-    const tw = (iw - 12) / 2;
-    const ty = M + 50;
-    const th = 50;
+    // Two tiles, one above the other.
+    const ty = M + 48;
+    const th = 46;
     const tiles: [string, number, string][] = [
       ["gh", d.publicRepos, "Repos"],
       ["users", d.followers, "Followers"],
     ];
     tiles.forEach(([ic, value, label], i) => {
-      const x = L + i * (tw + 12);
-      out.push(inset(x, ty, tw, th, p));
-      out.push(ic === "gh" ? ghMark(x + 18, ty + 12, 26, p.text) : icon("users", x + 18, ty + 12, 26, p.text, 2));
-      out.push(`<text x="${n(x + 58)}" y="${ty + 25}" class="h" font-size="22">${fmt(value)}</text>`);
-      out.push(`<text x="${n(x + 58)}" y="${ty + 42}" class="mut" font-size="12.5">${label}</text>`);
+      const x = L;
+      const y = ty + i * (th + 9);
+      out.push(inset(x, y, iw, th, p));
+      out.push(ic === "gh" ? ghMark(x + 18, y + 10, 26, p.text) : icon("users", x + 18, y + 10, 26, p.text, 2));
+      out.push(`<text x="${n(x + 58)}" y="${y + 31}" class="h" font-size="22">${fmt(value)}</text>`);
+      out.push(`<text x="${n(x + iw - 18)}" y="${y + 29}" text-anchor="end" class="mut" font-size="14">${label}</text>`);
     });
+    return out.join("");
+  },
 
-    // Tech blocks (languages) card.
-    const y2 = M + h1 + 14;
-    out.push(card(M, y2, w - 2 * M, h - M - y2, p));
+  languages(d, { p, w, h }) {
+    const y2 = M;
+    const out = [card(M, M, w - 2 * M, h - 2 * M, p)];
     out.push(icon("code", L + 2, y2 + 13, 26, BR.r, 2.6));
     out.push(`<text x="${L + 40}" y="${y2 + 33}" class="h" font-size="20">Tech Blocks <tspan class="b" font-size="17">· Languages</tspan></text>`);
     const langs = d.languages.slice(0, 4);
@@ -669,11 +605,11 @@ const RENDER: Record<BlockId, (d: Profile, c: Ctx) => string> = {
 
 export const legoLand: Theme = {
   name: "Lego Land",
-  description: "Your profile built from toy bricks: contribution towers, a brick production line, tech blocks for languages and repository builds.",
+  description: "Your profile built from toy bricks: a brick production line for your contributions, tech blocks for languages and repository builds.",
   tags: ["Animated", "Playful", "Dark & light"],
   width: FULL,
   blocks: BLOCKS,
-  rows: [["header"], ["activity", "overview"], ["repos"], ["stats"], ["factory"], ["footer"]],
+  rows: [["header"], ["overview", "languages"], ["repos"], ["stats"], ["factory"], ["footer"]],
   options: [
     { id: "workshop", label: "Workshop name", default: "CREATIVE WORKSHOP", blocks: ["header"] },
     { id: "tagline", label: "Footer tagline", default: "EXPLORING · BUILDING · LEARNING", blocks: ["footer"] },

@@ -233,7 +233,7 @@ export default function Builder({ themes, siteUrl }: { themes: ThemeInfo[]; site
             <span className="brand-mark" aria-hidden>
               GP
             </span>
-            Git Preety Skins
+            <span className="brand-text">Git Preety Skins</span>
           </a>
           <nav className="topnav">
             <div className="mode-switch" role="group" aria-label="Site colour scheme">
@@ -245,7 +245,10 @@ export default function Builder({ themes, siteUrl }: { themes: ThemeInfo[]; site
               </button>
             </div>
             <a href="#themes">Themes</a>
-            <a href="#install">How to install</a>
+            <a href="#install">
+              <span className="nav-long">How to install</span>
+              <span className="nav-short">Install</span>
+            </a>
           </nav>
         </div>
       </header>
@@ -256,7 +259,7 @@ export default function Builder({ themes, siteUrl }: { themes: ThemeInfo[]; site
           Animated, data-driven themes for your profile README.<span className="hero-cursor" aria-hidden />
         </h1>
         <p>
-          Pick a theme, enter your username and paste one snippet:
+          Pick a theme, enter your username and paste one snippet:{" "}
           <br />
           it keeps itself up to date.
         </p>

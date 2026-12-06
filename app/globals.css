@@ -2050,3 +2050,263 @@ html[data-theme="dark"] .toggle.on .tick {
 .mode-switch button:disabled:hover {
   border-color: transparent;
 }
+
+/* ---------- phones and small tablets ----------
+   Everything above is laid out for a wide screen and already drops to one column under 960px.
+   This keeps the rest from overflowing or getting cramped on a phone. */
+
+html,
+body {
+  overflow-x: clip; /* `clip`, not `hidden`: hidden would break the sticky top bar */
+}
+
+.nav-short {
+  display: none;
+}
+
+.readme-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* A finger can't hover: no lifted card left behind after a tap. */
+@media (hover: none) {
+  .theme-card:not(.active):hover,
+  html[data-theme="dark"] .theme-card:not(.active):hover {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 860px) {
+  /* Under 16px, iOS zooms the page in when a field is focused. */
+  .input,
+  .select,
+  .setupbar .input,
+  .setupbar .select,
+  .setupbar .input-group .prefix,
+  .fields .input {
+    font-size: 16px;
+  }
+
+  /* Bigger touch targets. */
+  .setupbar .input-group,
+  .setupbar .select,
+  .setupbar .segmented,
+  .fields .input,
+  .fields .select {
+    height: 42px;
+  }
+
+  .setupbar-inner > * {
+    padding: 0 16px;
+  }
+
+  /* Long panel headers wrap, and their hint takes its own line under the title. */
+  .panel-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .blocks-hint,
+  .install-hint {
+    order: 3;
+    flex: 1 0 100%;
+    margin: 0;
+    padding: 2px 16px 10px;
+  }
+
+  .link-buttons {
+    margin-left: auto;
+  }
+
+  .panel-head:has(#code-title) {
+    gap: 10px;
+  }
+
+  .panel-head .btn-primary {
+    margin-left: auto;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .install-body {
+    gap: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar-inner,
+  .hero,
+  .setupbar,
+  .workspace,
+  .footer {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .topbar-inner {
+    gap: 10px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .brand {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
+  .topnav {
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .topnav a {
+    padding: 5px 8px;
+    white-space: nowrap;
+  }
+
+  .nav-long {
+    display: none;
+  }
+
+  .nav-short {
+    display: inline;
+  }
+
+  .mode-switch {
+    margin-right: 2px;
+  }
+
+  .hero {
+    padding-top: 24px;
+  }
+
+  .hero-badge {
+    font-size: 13px;
+    padding: 3px 14px;
+  }
+
+  .hero h1 {
+    font-size: clamp(24px, 7.4vw, 34px);
+    overflow-wrap: anywhere;
+  }
+
+  .hero-cursor {
+    width: 20px;
+    height: 6px;
+  }
+
+  .hero p br {
+    display: none;
+  }
+
+  .hero-chips {
+    gap: 8px;
+  }
+
+  .chip {
+    padding: 5px 12px;
+    font-size: 10.5px;
+  }
+
+  .setupbar {
+    margin-top: 18px;
+  }
+
+  .workspace {
+    gap: 16px;
+    padding-top: 16px;
+  }
+
+  .controls,
+  .output {
+    gap: 16px;
+  }
+
+  .panel > *:not(.panel-head) {
+    margin-left: 12px;
+    margin-right: 12px;
+  }
+
+  /* The gallery becomes a row you swipe through, so 13 cards don't make the page miles long. */
+  .panel > .gallery {
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .gallery {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(78%, 280px);
+    gap: 14px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 12px;
+    padding: 4px 12px 14px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .theme-card {
+    scroll-snap-align: start;
+  }
+
+  .fields {
+    grid-template-columns: 1fr;
+    gap: 14px;
+    padding: 4px 0;
+  }
+
+  .toggles {
+    gap: 12px 16px;
+    padding: 6px 4px 4px;
+  }
+
+  .readme-body {
+    padding: 12px;
+    min-height: 160px;
+  }
+
+  .skeleton {
+    height: 160px;
+  }
+
+  .code {
+    padding: 14px 12px;
+    font-size: 11px;
+  }
+
+  .code-line {
+    grid-template-columns: 26px 1fr;
+  }
+
+  .footer {
+    flex-direction: column;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  /* The "GP" mark stays; the name would push the nav off the screen. */
+  .brand-text {
+    display: none;
+  }
+}
+
+@media (max-width: 420px) {
+  /* Keeps "Copy code" beside the README code title instead of on a row of its own. */
+  .panel-head .btn-primary svg {
+    display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .toggles {
+    grid-template-columns: 1fr;
+  }
+
+  .setupbar .segmented button {
+    font-size: 11px;
+  }
+}
